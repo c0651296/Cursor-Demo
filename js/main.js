@@ -1,5 +1,5 @@
 import { initInput, clearInput } from "./input.js";
-import { aabb } from "./physics.js";
+import { aabb, MAX_FALL } from "./physics.js";
 import { createPlayer, resetPlayer, updatePlayer, drawPlayer } from "./player.js";
 import { createLevel } from "./level.js";
 import {
@@ -20,13 +20,19 @@ import {
   drawFireflies,
   drawHudHint,
 } from "./render.js";
-import { showStart, showDeath, showWin, isOverlayVisible } from "./ui.js";
+import { showStart, showDeath, showWin } from "./ui.js";
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
 const VIEW_W = 960;
 const VIEW_H = 540;
+/** Fixed sim step — keeps jump height / collision consistent across refresh rates. */
+const FIXED_DT = 1 / 60;
+/** Cap catch-up so a long tab pause doesn't spiral. */
+const MAX_FRAME_DT = 0.05;
+/** Keep vertical travel under thinnest platform height (moss h: 20). */
+const MAX_FALL_STEP = 18 / MAX_FALL;
 
 let level = createLevel();
 let player = createPlayer(level.spawn);
@@ -37,6 +43,7 @@ let state = "start"; // start | playing | dead | won
 let camX = 0;
 let time = 0;
 let lastTs = 0;
+let accumulator = 0;
 
 function resizeCanvas() {
   // Keep internal resolution fixed for crisp pixels; CSS scales the element.
@@ -52,6 +59,7 @@ function startGame() {
   fireflies = createFireflies(48, level.worldWidth);
   clearInput();
   camX = 0;
+  accumulator = 0;
   state = "playing";
 }
 
@@ -60,12 +68,15 @@ function retryGame() {
   enemies = createEnemies();
   clearInput();
   camX = Math.max(0, player.x - VIEW_W * 0.35);
+  accumulator = 0;
   state = "playing";
 }
 
-function updateCamera() {
+function updateCamera(dt) {
   const target = player.x - VIEW_W * 0.35;
-  camX += (target - camX) * 0.12;
+  // Frame-rate independent lerp (~0.12 at 60fps)
+  const t = 1 - Math.pow(1 - 0.12, dt / FIXED_DT);
+  camX += (target - camX) * t;
   camX = Math.max(0, Math.min(camX, level.worldWidth - VIEW_W));
 }
 
@@ -77,27 +88,43 @@ function update(dt) {
 
   updatePlayer(player, level.platforms, dt);
   updateEnemies(enemies, dt);
-  updateCamera();
+  updateCamera(dt);
 
-  // Fall out of world
-  if (player.y > level.worldHeight + 40) {
-    killPlayer();
+  // Keep player inside world horizontally
+  if (player.x < 0) {
+    player.x = 0;
+    player.vx = 0;
+  } else if (player.x + player.w > level.worldWidth) {
+    player.x = level.worldWidth - player.w;
+    player.vx = 0;
+  }
+
+  // Pit / void: kill once feet leave the world
+  if (player.y + player.h > level.worldHeight) {
+    killPlayer("pit");
+    return;
+  }
+
+  // Goal before hazards so shrine contact wins on the same frame
+  if (aabb(player, level.goal)) {
+    winGame();
     return;
   }
 
   if (checkEnemyHit(player, enemies) || checkHazardHit(player, level.hazards)) {
-    killPlayer();
-    return;
-  }
-
-  if (aabb(player, level.goal)) {
-    winGame();
+    killPlayer("hit");
   }
 }
 
-function killPlayer() {
+function killPlayer(reason = "hit") {
   if (state !== "playing") return;
   player.dead = true;
+  player.vx = 0;
+  player.vy = 0;
+  // Keep the full fallen body on-screen for pit deaths
+  if (reason === "pit") {
+    player.y = Math.min(player.y, level.worldHeight - player.h);
+  }
   state = "dead";
   clearInput();
   showDeath(retryGame);
@@ -126,18 +153,36 @@ function draw() {
   drawHudHint(ctx, VIEW_W);
 }
 
+function stepSim(dt) {
+  // Substep fast falls so we don't tunnel thin moss platforms
+  let left = dt;
+  while (left > 1e-6) {
+    const step =
+      state === "playing" ? Math.min(left, MAX_FALL_STEP, FIXED_DT) : left;
+    update(step);
+    left -= step;
+    if (state !== "playing") {
+      if (left > 0) {
+        time += left;
+        updateFireflies(fireflies, left, level.worldWidth);
+      }
+      break;
+    }
+  }
+}
+
 function frame(ts) {
   if (!lastTs) lastTs = ts;
-  let dt = (ts - lastTs) / 1000;
+  let frameDt = (ts - lastTs) / 1000;
   lastTs = ts;
-  // Clamp to avoid spiral after tab switch
-  if (dt > 0.05) dt = 0.05;
+  if (frameDt > MAX_FRAME_DT) frameDt = MAX_FRAME_DT;
 
-  // Pause sim under overlay (except ambient fireflies via update when not playing)
-  if (!isOverlayVisible() || state === "playing") {
-    // When overlay visible and not playing, still animate ambience lightly
+  accumulator += frameDt;
+  while (accumulator >= FIXED_DT) {
+    stepSim(FIXED_DT);
+    accumulator -= FIXED_DT;
   }
-  update(dt);
+
   draw();
   requestAnimationFrame(frame);
 }

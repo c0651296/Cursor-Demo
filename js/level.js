@@ -45,7 +45,8 @@ export function createLevel() {
     h: 64,
   };
 
-  const spawn = { x: 48, y: 400 };
+  // Feet on starting ground top (y: 460) with player.h = 20
+  const spawn = { x: 48, y: 440 };
 
   const worldWidth = 2200;
   const worldHeight = 540;

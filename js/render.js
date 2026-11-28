@@ -30,7 +30,8 @@ export function createFireflies(count, worldWidth) {
       speed: 0.6 + Math.random() * 1.2,
       amp: 8 + Math.random() * 18,
       size: 1 + Math.floor(Math.random() * 2),
-      hue: Math.random() > 0.45 ? "gold" : "lilac",
+      // Warm yellows only — bright vs deep gold
+      hue: Math.random() > 0.5 ? "bright" : "gold",
     });
   }
   return list;
@@ -62,24 +63,28 @@ export function drawBackground(ctx, W, H, camX, time) {
     ctx.fillRect(x + 40, 260, 70, 20);
   }
 
-  // Far tree silhouettes
+  // Far tree silhouettes (positive-wrap modulo — JS % keeps negative sign)
   const farParallax = camX * 0.25;
+  const span = W + 140;
   ctx.fillStyle = "#0f2218";
   for (let i = 0; i < 14; i++) {
-    const tx = ((i * 110 - farParallax) % (W + 140)) - 40;
+    const raw = i * 110 - farParallax;
+    const tx = ((raw % span) + span) % span - 40;
     drawTreeSilhouette(ctx, tx, 300, 0.7);
   }
 }
 
 function drawTreeSilhouette(ctx, x, baseY, scale) {
-  const w = 18 * scale;
-  const h = 120 * scale;
+  const trunkH = 36 * scale;
+  const trunkW = 5 * scale;
   ctx.fillStyle = PALETTE.bark;
-  ctx.fillRect(x + w * 0.35, baseY - h * 0.4, w * 0.3, h * 0.45);
+  ctx.fillRect(x + 10 * scale, baseY - trunkH, trunkW, trunkH);
+
+  // Far pine: stacked triangles (dark silhouette)
   ctx.fillStyle = PALETTE.canopy;
-  ctx.fillRect(x, baseY - h, w, h * 0.55);
-  ctx.fillStyle = PALETTE.canopyLit;
-  ctx.fillRect(x + w * 0.15, baseY - h + 8, w * 0.4, h * 0.25);
+  drawPixelTriangle(ctx, x + 12 * scale, baseY - trunkH + 6 * scale, 22 * scale, 28 * scale);
+  drawPixelTriangle(ctx, x + 12 * scale, baseY - trunkH - 14 * scale, 16 * scale, 24 * scale);
+  drawPixelTriangle(ctx, x + 12 * scale, baseY - trunkH - 32 * scale, 10 * scale, 20 * scale);
 }
 
 export function drawMidTrees(ctx, trees, camX, groundY) {
@@ -92,16 +97,36 @@ export function drawMidTrees(ctx, trees, camX, groundY) {
 }
 
 function drawForestTree(ctx, x, baseY) {
+  // Trunk
   ctx.fillStyle = "#243830";
-  ctx.fillRect(x + 10, baseY - 100, 12, 100);
+  ctx.fillRect(x + 12, baseY - 70, 8, 70);
+
+  // Chunky triangular pine canopy (3 tiers, wider at bottom)
   ctx.fillStyle = "#1a4028";
-  ctx.fillRect(x - 8, baseY - 140, 48, 55);
-  ctx.fillRect(x, baseY - 165, 32, 40);
+  drawPixelTriangle(ctx, x + 16, baseY - 58, 44, 48);
+  drawPixelTriangle(ctx, x + 16, baseY - 92, 32, 42);
+  drawPixelTriangle(ctx, x + 16, baseY - 122, 20, 36);
+
+  // Lit edge on left of mid/top tiers
   ctx.fillStyle = "#2e5840";
-  ctx.fillRect(x - 2, baseY - 150, 20, 24);
+  drawPixelTriangle(ctx, x + 10, baseY - 98, 14, 28);
+  drawPixelTriangle(ctx, x + 12, baseY - 124, 10, 22);
+
   // Soft glow leaf speck
   ctx.fillStyle = "rgba(110, 168, 106, 0.35)";
-  ctx.fillRect(x + 8, baseY - 130, 6, 6);
+  ctx.fillRect(x + 14, baseY - 110, 5, 5);
+}
+
+/** Filled triangle pointing up, built from chunky horizontal rows. */
+function drawPixelTriangle(ctx, cx, bottomY, halfW, height) {
+  const rows = Math.max(4, Math.floor(height / 4));
+  const rowH = height / rows;
+  for (let i = 0; i < rows; i++) {
+    const t = i / (rows - 1); // 0 at tip → 1 at base
+    const hw = Math.max(2, halfW * t);
+    const y = bottomY - height + i * rowH;
+    ctx.fillRect(Math.round(cx - hw), Math.round(y), Math.round(hw * 2), Math.ceil(rowH) + 1);
+  }
 }
 
 export function drawPlatforms(ctx, platforms, camX) {
@@ -185,16 +210,16 @@ export function drawFireflies(ctx, flies, camX, time) {
     if (sx < -10 || sx > 980) continue;
     const sy = Math.round(f.y + Math.sin(f.phase) * f.amp);
     const alpha = 0.35 + (Math.sin(f.phase * 2) * 0.5 + 0.5) * 0.65;
-    if (f.hue === "gold") {
-      ctx.fillStyle = `rgba(232, 200, 106, ${alpha})`;
+    if (f.hue === "bright") {
+      ctx.fillStyle = `rgba(255, 236, 120, ${alpha})`;
     } else {
-      ctx.fillStyle = `rgba(201, 168, 232, ${alpha})`;
+      ctx.fillStyle = `rgba(240, 200, 60, ${alpha})`;
     }
     ctx.fillRect(sx, sy, f.size + 1, f.size + 1);
     ctx.fillStyle =
-      f.hue === "gold"
-        ? `rgba(232, 200, 106, ${alpha * 0.25})`
-        : `rgba(201, 168, 232, ${alpha * 0.25})`;
+      f.hue === "bright"
+        ? `rgba(255, 236, 120, ${alpha * 0.28})`
+        : `rgba(240, 200, 60, ${alpha * 0.25})`;
     ctx.fillRect(sx - 2, sy - 2, f.size + 5, f.size + 5);
   }
 }

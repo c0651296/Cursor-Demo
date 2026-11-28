@@ -1,10 +1,14 @@
 import { isDown } from "./input.js";
 import { applyGravity, resolvePlatforms } from "./physics.js";
 
-const MOVE_SPEED = 220;
-const JUMP_VELOCITY = -520;
-const COYOTE_TIME = 0.1;
-const JUMP_BUFFER = 0.12;
+/** Slower, more controllable run — friendly for ages ~10–60. */
+const MOVE_SPEED = 140;
+const JUMP_VELOCITY = -460;
+const DOUBLE_JUMP_VELOCITY = -400;
+const COYOTE_TIME = 0.15;
+const JUMP_BUFFER = 0.16;
+/** Early release softens the hop instead of killing it. */
+const JUMP_CUT_VY = -140;
 
 /** Tiny pixel maps for idle / run / jump (8×10, color indices). */
 const COLORS = [
@@ -77,13 +81,18 @@ export function createPlayer(spawn) {
     h: 20,
     vx: 0,
     vy: 0,
-    grounded: false,
+    grounded: true,
     facing: 1,
     anim: "idle",
     animTimer: 0,
     frame: 0,
-    coyote: 0,
+    coyote: COYOTE_TIME,
     jumpBuf: 0,
+    /** One mid-air jump; refreshed on landing. */
+    canDouble: true,
+    jumpHeld: false,
+    /** True after a jump that started while the button was held (allows cut). */
+    jumpCutArmed: false,
     dead: false,
     won: false,
   };
@@ -94,13 +103,16 @@ export function resetPlayer(player, spawn) {
   player.y = spawn.y;
   player.vx = 0;
   player.vy = 0;
-  player.grounded = false;
+  player.grounded = true;
   player.facing = 1;
   player.anim = "idle";
   player.animTimer = 0;
   player.frame = 0;
-  player.coyote = 0;
+  player.coyote = COYOTE_TIME;
   player.jumpBuf = 0;
+  player.canDouble = true;
+  player.jumpHeld = false;
+  player.jumpCutArmed = false;
   player.dead = false;
   player.won = false;
 }
@@ -111,6 +123,9 @@ export function updatePlayer(player, platforms, dt) {
   const left = isDown("left");
   const right = isDown("right");
   const jump = isDown("jump");
+  const jumpPressed = jump && !player.jumpHeld;
+  const jumpReleased = !jump && player.jumpHeld;
+  player.jumpHeld = jump;
 
   if (left && !right) {
     player.vx = -MOVE_SPEED;
@@ -124,11 +139,13 @@ export function updatePlayer(player, platforms, dt) {
 
   if (player.grounded) {
     player.coyote = COYOTE_TIME;
+    player.canDouble = true;
   } else {
     player.coyote = Math.max(0, player.coyote - dt);
   }
 
-  if (jump) {
+  // Buffer only for ground/coyote landings — never spend as a double jump
+  if (jumpPressed) {
     player.jumpBuf = JUMP_BUFFER;
   } else {
     player.jumpBuf = Math.max(0, player.jumpBuf - dt);
@@ -139,12 +156,22 @@ export function updatePlayer(player, platforms, dt) {
     player.grounded = false;
     player.coyote = 0;
     player.jumpBuf = 0;
+    player.canDouble = true;
+    // Arm cut only if key still held (buffered press with key up → full hop)
+    player.jumpCutArmed = jump;
+  } else if (jumpPressed && !player.grounded && player.coyote <= 0 && player.canDouble) {
+    // Double jump only on a distinct press while airborne (not from leftover buffer)
+    player.vy = DOUBLE_JUMP_VELOCITY;
+    player.canDouble = false;
+    player.jumpBuf = 0;
+    player.jumpCutArmed = true;
   }
 
-  // Variable jump height: release early to cut upward velocity
-  if (!jump && player.vy < -180) {
-    player.vy = -180;
+  // Variable jump height: cut only on release after a jump that started while held
+  if (jumpReleased && player.jumpCutArmed && player.vy < JUMP_CUT_VY) {
+    player.vy = JUMP_CUT_VY;
   }
+  if (!jump) player.jumpCutArmed = false;
 
   applyGravity(player, dt);
 

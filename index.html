@@ -12,18 +12,8 @@
 <body>
   <div id="game-wrap">
     <canvas id="game" width="960" height="540" aria-label="Whisperwood game canvas"></canvas>
-    <div id="overlay" class="overlay visible" data-screen="start">
-      <div class="panel">
-        <h1 class="title">Whisperwood</h1>
-        <p class="tagline">A soft path through a mystical forest</p>
-        <p class="hint">
-          Move with <kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd><br />
-          Jump with <kbd>Space</kbd>, <kbd>↑</kbd>, or <kbd>W</kbd>
-        </p>
-        <p class="hint subtle">Reach the glowing shrine. Avoid mushrooms &amp; thorns.</p>
-        <button id="btn-start" class="btn" type="button">Begin</button>
-      </div>
-    </div>
+    <!-- Panel markup is owned by js/ui.js (showStart / showDeath / showWin) -->
+    <div id="overlay" class="overlay" data-screen="none" hidden inert></div>
   </div>
   <script type="module" src="js/main.js"></script>
 </body>

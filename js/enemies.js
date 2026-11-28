@@ -13,6 +13,8 @@ const MUSH_COLORS = {
   eye: "#1a1018",
 };
 
+const BOB_AMP = 1.5;
+
 export function createEnemies() {
   return [
     {
@@ -62,16 +64,34 @@ export function updateEnemies(enemies, dt) {
   }
 }
 
+function enemyHitBox(e) {
+  return {
+    x: e.x,
+    y: e.y + Math.sin(e.bob) * BOB_AMP,
+    w: e.w,
+    h: e.h,
+  };
+}
+
 export function checkEnemyHit(player, enemies) {
   for (const e of enemies) {
-    if (aabb(player, e)) return true;
+    if (aabb(player, enemyHitBox(e))) return true;
   }
   return false;
 }
 
+/** Per-kind pads: thorns need a little forgiveness; hurt mush stays close to art. */
+function hazardHitBox(h) {
+  if (h.kind === "thorns") {
+    return { x: h.x - 1, y: h.y - 2, w: h.w + 2, h: h.h + 3 };
+  }
+  // hurtMush — slight top pad only
+  return { x: h.x, y: h.y - 2, w: h.w, h: h.h + 2 };
+}
+
 export function checkHazardHit(player, hazards) {
   for (const h of hazards) {
-    if (aabb(player, h)) return true;
+    if (aabb(player, hazardHitBox(h))) return true;
   }
   return false;
 }
@@ -79,7 +99,7 @@ export function checkHazardHit(player, hazards) {
 export function drawEnemies(ctx, enemies, camX, time) {
   for (const e of enemies) {
     const sx = Math.round(e.x - camX);
-    const bobY = Math.sin(e.bob) * 1.5;
+    const bobY = Math.sin(e.bob) * BOB_AMP;
     const sy = Math.round(e.y + bobY);
     drawMushroom(ctx, sx, sy, e.vx < 0);
   }
